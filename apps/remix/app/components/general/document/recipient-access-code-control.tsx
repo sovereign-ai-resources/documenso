@@ -36,6 +36,11 @@ export type RecipientAccessCodeControlProps = {
     signingStatus: SigningStatus;
     authOptions: unknown;
   };
+  /**
+   * Called after a save instead of revalidating the route. The envelope editor
+   * keeps its own copy of the recipients, so it updates that copy here.
+   */
+  onSaved?: (enabled: boolean) => void;
 };
 
 /**
@@ -48,6 +53,7 @@ export const RecipientAccessCodeControl = ({
   envelopeType,
   envelopeStatus,
   recipient,
+  onSaved,
 }: RecipientAccessCodeControlProps) => {
   const { _ } = useLingui();
   const { toast } = useToast();
@@ -99,7 +105,12 @@ export const RecipientAccessCodeControl = ({
 
       setCode('');
       setOpen(false);
-      await revalidate();
+
+      if (onSaved) {
+        onSaved(enabled);
+      } else {
+        await revalidate();
+      }
     } catch (err) {
       setError(AppError.parseError(err).message);
     }

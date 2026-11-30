@@ -1,6 +1,7 @@
 import type { TEditorRecipientsFormSchema } from '@documenso/lib/client-only/hooks/use-editor-recipients';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
+import { DocumentAuth, ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import { isCcRecipient } from '@documenso/lib/utils/recipients';
 import { RecipientActionAuthSelect } from '@documenso/ui/components/recipient/recipient-action-auth-select';
 import {
@@ -17,6 +18,8 @@ import { EnvelopeType, type RecipientRole } from '@prisma/client';
 import { GripVerticalIcon, TrashIcon } from 'lucide-react';
 import { memo } from 'react';
 import { useFormContext } from 'react-hook-form';
+
+import { RecipientAccessCodeControl } from '~/components/general/document/recipient-access-code-control';
 
 type TEditorSigner = TEditorRecipientsFormSchema['signers'][number];
 
@@ -55,7 +58,7 @@ const RecipientRowInner = ({
 }: RecipientRowProps) => {
   const { t } = useLingui();
 
-  const { envelope, editorConfig } = useCurrentEnvelopeEditor();
+  const { envelope, editorConfig, isEmbedded, setLocalEnvelope } = useCurrentEnvelopeEditor();
   const organisation = useCurrentOrganisation();
 
   const form = useFormContext<TEditorRecipientsFormSchema>();
@@ -70,6 +73,33 @@ const RecipientRowInner = ({
   const isFieldDisabled = isInputDisabled || isSubmitting || !canBeModified;
 
   const rowErrors = form.formState.errors.signers?.[signerIndex];
+
+  const persistedRecipient = signer.id
+    ? envelope.recipients.find((recipient) => recipient.id === signer.id)
+    : undefined;
+
+  const onAccessCodeSaved = (enabled: boolean) => {
+    if (!persistedRecipient) {
+      return;
+    }
+
+    const authOptions = ZRecipientAuthOptionsSchema.parse(persistedRecipient.authOptions);
+    const accessAuth = authOptions.accessAuth.filter((method) => method !== DocumentAuth.ACCESS_CODE);
+
+    setLocalEnvelope({
+      recipients: envelope.recipients.map((recipient) =>
+        recipient.id === persistedRecipient.id
+          ? {
+              ...recipient,
+              authOptions: {
+                ...authOptions,
+                accessAuth: enabled ? [...accessAuth, DocumentAuth.ACCESS_CODE] : accessAuth,
+              },
+            }
+          : recipient,
+      ),
+    });
+  };
 
   return (
     <fieldset data-native-id={signer.id} disabled={isSubmitting || !canBeModified} className="py-1">
@@ -188,6 +218,18 @@ const RecipientRowInner = ({
             </FormItem>
           )}
         />
+
+        {!isEmbedded && persistedRecipient && (
+          <div className={cn('mt-auto', { 'mb-6': rowErrors })}>
+            <RecipientAccessCodeControl
+              envelopeId={envelope.id}
+              envelopeType={envelope.type}
+              envelopeStatus={envelope.status}
+              recipient={persistedRecipient}
+              onSaved={onAccessCodeSaved}
+            />
+          </div>
+        )}
 
         <Button
           variant="ghost"

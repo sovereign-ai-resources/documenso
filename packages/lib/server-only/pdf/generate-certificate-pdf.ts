@@ -1,15 +1,14 @@
 import { PDF } from '@libpdf/core';
 import { i18n } from '@lingui/core';
-import { msg } from '@lingui/core/macro';
 import type { DocumentMeta, Envelope, Field, Recipient, Signature } from '@prisma/client';
 import { FieldType } from '@prisma/client';
 import { prop, sortBy } from 'remeda';
-import { match } from 'ts-pattern';
 
 import { ZSupportedLanguageCodeSchema } from '../../constants/i18n';
 import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { getTranslations } from '../../utils/i18n';
+import { getRecipientAuthLevel } from '../../utils/recipient-auth-level';
 import { getDocumentCertificateAuditLogs } from '../document/get-document-certificate-audit-logs';
 import { getOrganisationClaimByTeamId } from '../organisation/get-organisation-claims';
 import { shouldShowPoweredByBlock } from './brand-footer';
@@ -99,25 +98,12 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
 
       const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
 
-      let authLevel = match(actionAuthMethod)
-        .with('ACCOUNT', () => i18n._(msg`Account Re-Authentication`))
-        .with('TWO_FACTOR_AUTH', () => i18n._(msg`Two-Factor Re-Authentication`))
-        .with('PASSWORD', () => i18n._(msg`Password Re-Authentication`))
-        .with('PASSKEY', () => i18n._(msg`Passkey Re-Authentication`))
-        .with('EXPLICIT_NONE', () => i18n._(msg`Email`))
-        .with(undefined, () => null)
-        .exhaustive();
-
-      if (!authLevel) {
-        const accessAuthMethod = extractedAuthMethods.derivedRecipientAccessAuth.at(0);
-
-        authLevel = match(accessAuthMethod)
-          .with('ACCOUNT', () => i18n._(msg`Account Authentication`))
-          .with('TWO_FACTOR_AUTH', () => i18n._(msg`Two-Factor Authentication`))
-          .with('ACCESS_CODE', () => i18n._(msg`Access Code`))
-          .with(undefined, () => i18n._(msg`Email`))
-          .exhaustive();
-      }
+      const authLevel = i18n._(
+        getRecipientAuthLevel({
+          actionAuthMethod,
+          accessAuthMethod: extractedAuthMethods.derivedRecipientAccessAuth.at(0),
+        }),
+      );
 
       return {
         id: recipient.id,
