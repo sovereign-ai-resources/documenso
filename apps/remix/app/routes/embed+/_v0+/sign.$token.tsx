@@ -4,10 +4,9 @@ import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/env
 import { IS_BILLING_ENABLED } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import {
-  recipientRequiresAccessCode,
-  withoutAccessCodeMethod,
   withoutStoredAccessCode,
   withoutStoredAccessCodes,
+  withRecipientAccessCode,
 } from '@documenso/lib/server-only/access-code/access-code';
 import { isAccessCodeSatisfied } from '@documenso/lib/server-only/access-code/assert-access-code';
 import { captureServerEvent } from '@documenso/lib/server-only/analytics/capture-server-event';
@@ -149,9 +148,7 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
   await viewedDocument({
     token,
     requestMetadata,
-    recipientAccessAuth: recipientRequiresAccessCode(recipient.authOptions)
-      ? [...withoutAccessCodeMethod(derivedRecipientAccessAuth), 'ACCESS_CODE']
-      : derivedRecipientAccessAuth,
+    recipientAccessAuth: withRecipientAccessCode(derivedRecipientAccessAuth, recipient.authOptions),
   });
 
   await assertEmbedCscServiceSession({ request, token, envelope: document, isCompleted, isRejected });

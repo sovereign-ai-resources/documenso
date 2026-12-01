@@ -18,6 +18,7 @@ import {
   withAccessCode,
   withoutStoredAccessCode,
   withoutStoredAccessCodes,
+  withRecipientAccessCode,
 } from './access-code';
 
 const SECRET = 'test-secret-value';
@@ -205,5 +206,24 @@ describe('derived access methods with an access code', () => {
     });
 
     expect(derivedRecipientAccessAuth).toEqual(['TWO_FACTOR_AUTH', 'ACCESS_CODE']);
+  });
+});
+
+describe('access methods recorded when a recipient opens the document', () => {
+  const requiresCode = { accessAuth: ['ACCESS_CODE'], actionAuth: [] };
+  const noCode = { accessAuth: [], actionAuth: [] };
+
+  it('adds the access code when the recipient requires one', () => {
+    expect(withRecipientAccessCode([], requiresCode)).toEqual(['ACCESS_CODE']);
+    expect(withRecipientAccessCode(['ACCOUNT'], requiresCode)).toEqual(['ACCOUNT', 'ACCESS_CODE']);
+  });
+
+  it('records only the checked methods when no code is required', () => {
+    expect(withRecipientAccessCode([], noCode)).toEqual([]);
+    expect(withRecipientAccessCode(['ACCOUNT'], noCode)).toEqual(['ACCOUNT']);
+  });
+
+  it('lists the access code once when the checked methods already include it', () => {
+    expect(withRecipientAccessCode(['ACCESS_CODE', 'ACCOUNT'], requiresCode)).toEqual(['ACCOUNT', 'ACCESS_CODE']);
   });
 });
