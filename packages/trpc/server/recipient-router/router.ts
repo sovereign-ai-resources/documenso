@@ -1,5 +1,6 @@
 import { prepareCscRecipientSigning } from '@documenso/ee/server-only/signing/csc/prepare-recipient-signing';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertRecipientAccountAccess } from '@documenso/lib/server-only/document/assert-recipient-account-access';
 import { completeDocumentWithToken } from '@documenso/lib/server-only/document/complete-document-with-token';
 import { rejectDocumentWithToken } from '@documenso/lib/server-only/document/reject-document-with-token';
 import { createEnvelopeRecipients } from '@documenso/lib/server-only/recipient/create-envelope-recipients';
@@ -609,7 +610,16 @@ export const recipientRouter = router({
             ...unsafeBuildEnvelopeIdQuery({ type: 'documentId', id: documentId }, EnvelopeType.DOCUMENT),
             recipients: { some: { token } },
           },
-          select: { signatureLevel: true, internalVersion: true, userId: true },
+          select: {
+            signatureLevel: true,
+            internalVersion: true,
+            userId: true,
+            authOptions: true,
+            recipients: {
+              where: { token },
+              select: { authOptions: true, email: true, envelopeId: true, token: true },
+            },
+          },
         });
 
         // The most common cause is a stale signing page: the document was
@@ -625,6 +635,16 @@ export const recipientRouter = router({
         // Checked here as well as inside `completeDocumentWithToken` so the
         // TSP branch below is covered.
         await assertSenderNotDisabled({ userId: envelope.userId });
+
+        const [tokenRecipient] = envelope.recipients;
+
+        if (tokenRecipient) {
+          await assertRecipientAccountAccess({
+            documentAuthOptions: envelope.authOptions,
+            recipient: tokenRecipient,
+            userId: ctx.user?.id,
+          });
+        }
 
         if (isTspEnvelope(envelope)) {
           return await prepareCscRecipientSigning({
@@ -692,6 +712,7 @@ export const recipientRouter = router({
         id: documentId,
       },
       reason,
+      userId: ctx.user?.id,
       requestMetadata: ctx.metadata.requestMetadata,
     });
   }),

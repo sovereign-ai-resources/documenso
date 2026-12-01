@@ -1,5 +1,7 @@
 import { executeTspSign } from '@documenso/ee/server-only/signing/csc/execute-tsp-sign';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertRecipientAccountAccess } from '@documenso/lib/server-only/document/assert-recipient-account-access';
+import { prisma } from '@documenso/prisma';
 
 import { procedure } from '../trpc';
 import { ZCscSignEnvelopeRequestSchema, ZCscSignEnvelopeResponseSchema } from './csc-sign-envelope.types';
@@ -20,6 +22,27 @@ export const cscSignEnvelopeRoute = procedure
   .input(ZCscSignEnvelopeRequestSchema)
   .output(ZCscSignEnvelopeResponseSchema)
   .mutation(async ({ input, ctx }) => {
+    const recipient = await prisma.recipient.findFirst({
+      where: { token: input.recipientToken },
+      select: {
+        authOptions: true,
+        email: true,
+        envelopeId: true,
+        token: true,
+        envelope: { select: { authOptions: true } },
+      },
+    });
+
+    // executeTspSign (packages/ee) checks the recipient token only. Enforce
+    // Require-account access here so the CSC path matches the SES paths.
+    if (recipient) {
+      await assertRecipientAccountAccess({
+        documentAuthOptions: recipient.envelope.authOptions,
+        recipient,
+        userId: ctx.user?.id,
+      });
+    }
+
     const result = await Promise.race([
       executeTspSign({
         sessionId: input.sessionId,

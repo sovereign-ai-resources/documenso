@@ -28,6 +28,7 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { getRecipientFieldsWhereInput } from '../../utils/recipient-queries';
 import { assertRecipientNotExpired } from '../../utils/recipients';
 import { assertAccessCodeVerified } from '../access-code/assert-access-code';
+import { assertRecipientAccountAccess } from '../document/assert-recipient-account-access';
 import { validateFieldAuth } from '../document/validate-field-auth';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 
@@ -97,6 +98,8 @@ export const signFieldWithToken = async ({
   }
 
   await assertSenderNotDisabled({ userId: envelope.userId });
+
+  await assertRecipientAccountAccess({ documentAuthOptions: envelope.authOptions, recipient, userId });
 
   if (envelope.deletedAt) {
     throw new Error(`Document ${envelope.id} has been deleted`);

@@ -32,6 +32,7 @@ import { assertAccessCodeVerified } from '../access-code/assert-access-code';
 import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
+import { assertRecipientAccountAccess } from './assert-recipient-account-access';
 import { isRecipientAuthorized } from './is-recipient-authorized';
 
 export type CompleteDocumentWithTokenOptions = {
@@ -106,6 +107,8 @@ export const completeDocumentWithToken = async ({
   const [recipient] = envelope.recipients;
 
   assertAccessCodeVerified(recipient);
+
+  await assertRecipientAccountAccess({ documentAuthOptions: envelope.authOptions, recipient, userId });
 
   // A retried or duplicate completion request for an already signed
   // recipient throws a code the router resolves idempotently. This must be

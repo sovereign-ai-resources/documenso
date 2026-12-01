@@ -1,6 +1,7 @@
 import { isBase64Image } from '@documenso/lib/constants/signatures';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { assertAccessCodeVerified } from '@documenso/lib/server-only/access-code/assert-access-code';
+import { assertRecipientAccountAccess } from '@documenso/lib/server-only/document/assert-recipient-account-access';
 import { validateFieldAuth } from '@documenso/lib/server-only/document/validate-field-auth';
 import { assertSenderNotDisabled } from '@documenso/lib/server-only/user/assert-user-not-disabled';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
@@ -70,6 +71,8 @@ export const signEnvelopeFieldRoute = procedure
     const { documentMeta } = envelope;
 
     await assertSenderNotDisabled({ userId: envelope.userId });
+
+    await assertRecipientAccountAccess({ documentAuthOptions: envelope.authOptions, recipient, userId: user?.id });
 
     if (envelope.internalVersion !== 2) {
       throw new AppError(AppErrorCode.NOT_FOUND, {
