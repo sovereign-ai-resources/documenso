@@ -692,6 +692,7 @@ export const recipientRouter = router({
         id: documentId,
       },
       reason,
+      userId: ctx.user?.id,
       requestMetadata: ctx.metadata.requestMetadata,
     });
   }),

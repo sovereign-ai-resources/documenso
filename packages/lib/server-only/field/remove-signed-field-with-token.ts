@@ -7,16 +7,19 @@ import { assertRecipientNotExpired } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
 import { assertAccessCodeVerified } from '../access-code/assert-access-code';
+import { assertRecipientAccountAccess } from '../document/assert-recipient-account-access';
 
 export type RemovedSignedFieldWithTokenOptions = {
   token: string;
   fieldId: number;
+  userId?: number;
   requestMetadata?: RequestMetadata;
 };
 
 export const removeSignedFieldWithToken = async ({
   token,
   fieldId,
+  userId,
   requestMetadata,
 }: RemovedSignedFieldWithTokenOptions) => {
   const recipient = await prisma.recipient.findFirstOrThrow({
@@ -48,6 +51,8 @@ export const removeSignedFieldWithToken = async ({
   }
 
   await assertSenderNotDisabled({ userId: envelope.userId });
+
+  await assertRecipientAccountAccess({ documentAuthOptions: envelope.authOptions, recipient, userId });
 
   if (envelope.status !== DocumentStatus.PENDING) {
     throw new Error(`Document ${envelope.id} must be pending`);

@@ -19,15 +19,23 @@ import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../ut
 import { assertRecipientNotExpired } from '../../utils/recipients';
 import { assertAccessCodeVerified } from '../access-code/assert-access-code';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
+import { assertRecipientAccountAccess } from './assert-recipient-account-access';
 
 export type RejectDocumentWithTokenOptions = {
   token: string;
   id: EnvelopeIdOptions;
   reason: string;
+  userId?: number;
   requestMetadata?: RequestMetadata;
 };
 
-export async function rejectDocumentWithToken({ token, id, reason, requestMetadata }: RejectDocumentWithTokenOptions) {
+export async function rejectDocumentWithToken({
+  token,
+  id,
+  reason,
+  userId,
+  requestMetadata,
+}: RejectDocumentWithTokenOptions) {
   // Find the recipient and document in a single query
   const recipient = await prisma.recipient.findFirst({
     where: {
@@ -50,6 +58,8 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
   await assertSenderNotDisabled({ userId: envelope.userId });
 
   assertAccessCodeVerified(recipient);
+
+  await assertRecipientAccountAccess({ documentAuthOptions: envelope.authOptions, recipient, userId });
 
   if (envelope.status !== DocumentStatus.PENDING) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
