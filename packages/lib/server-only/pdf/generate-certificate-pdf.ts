@@ -6,9 +6,8 @@ import { prop, sortBy } from 'remeda';
 
 import { ZSupportedLanguageCodeSchema } from '../../constants/i18n';
 import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
-import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { getTranslations } from '../../utils/i18n';
-import { getRecipientAuthLevel } from '../../utils/recipient-auth-level';
+import { getRecipientAuthLevel, getSatisfiedAccessAuth } from '../../utils/recipient-auth-level';
 import { getDocumentCertificateAuditLogs } from '../document/get-document-certificate-audit-logs';
 import { getOrganisationClaimByTeamId } from '../organisation/get-organisation-claims';
 import { shouldShowPoweredByBlock } from './brand-footer';
@@ -84,11 +83,6 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
         'DOCUMENT_RECIPIENT_REJECTED'
       ].find((log) => log.type === 'DOCUMENT_RECIPIENT_REJECTED' && log.data.recipientId === recipientId);
 
-      const extractedAuthMethods = extractDocumentAuthMethods({
-        documentAuth: envelope.authOptions,
-        recipientAuth: recipient.authOptions,
-      });
-
       const insertedAuditLogsWithFieldAuth = sortBy(
         auditLogs.DOCUMENT_FIELD_INSERTED.filter(
           (log) => log.data.recipientId === recipient.id && log.data.fieldSecurity,
@@ -98,12 +92,22 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
 
       const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
 
-      const authLevel = i18n._(
-        getRecipientAuthLevel({
-          actionAuthMethod,
-          accessAuthMethod: extractedAuthMethods.derivedRecipientAccessAuth.at(0),
+      const firstOpened = sortBy(
+        auditLogs.DOCUMENT_OPENED.filter((log) => log.data.recipientId === recipient.id),
+        [prop('createdAt'), 'asc'],
+      ).at(0);
+
+      const authLevel = getRecipientAuthLevel({
+        actionAuthMethod,
+        accessAuthMethods: getSatisfiedAccessAuth({
+          openedAccessAuth: firstOpened?.data.accessAuth,
+          hasValidatedAccess2FA: auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED.some(
+            (log) => log.data.recipientId === recipient.id,
+          ),
         }),
-      );
+      })
+        .map((label) => i18n._(label))
+        .join(', ');
 
       return {
         id: recipient.id,

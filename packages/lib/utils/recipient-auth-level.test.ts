@@ -1,29 +1,59 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRecipientAuthLevel } from './recipient-auth-level';
+import { getRecipientAuthLevel, getSatisfiedAccessAuth } from './recipient-auth-level';
 
-const label = (args: Parameters<typeof getRecipientAuthLevel>[0]) => getRecipientAuthLevel(args).message;
+const labels = (args: Parameters<typeof getRecipientAuthLevel>[0]) =>
+  getRecipientAuthLevel(args).map((descriptor) => descriptor.message);
 
 describe('getRecipientAuthLevel', () => {
   it('shows the access method when the field asked for no re-authentication', () => {
-    expect(label({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethod: 'ACCESS_CODE' })).toBe('Access Code');
-    expect(label({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethod: 'ACCOUNT' })).toBe('Account Authentication');
-    expect(label({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethod: 'TWO_FACTOR_AUTH' })).toBe(
+    expect(labels({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethods: ['ACCESS_CODE'] })).toEqual(['Access Code']);
+    expect(labels({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethods: ['ACCOUNT'] })).toEqual([
+      'Account Authentication',
+    ]);
+    expect(labels({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethods: ['TWO_FACTOR_AUTH'] })).toEqual([
       'Two-Factor Authentication',
-    );
+    ]);
+  });
+
+  it('shows every access method the recipient passed', () => {
+    expect(labels({ actionAuthMethod: undefined, accessAuthMethods: ['ACCOUNT', 'ACCESS_CODE'] })).toEqual([
+      'Account Authentication',
+      'Access Code',
+    ]);
   });
 
   it('shows Email when neither the field nor the access step authenticated', () => {
-    expect(label({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethod: undefined })).toBe('Email');
-    expect(label({ actionAuthMethod: undefined, accessAuthMethod: undefined })).toBe('Email');
+    expect(labels({ actionAuthMethod: 'EXPLICIT_NONE', accessAuthMethods: [] })).toEqual(['Email']);
+    expect(labels({ actionAuthMethod: undefined, accessAuthMethods: [] })).toEqual(['Email']);
   });
 
   it('shows field re-authentication over the access method', () => {
-    expect(label({ actionAuthMethod: 'PASSKEY', accessAuthMethod: 'ACCESS_CODE' })).toBe('Passkey Re-Authentication');
-    expect(label({ actionAuthMethod: 'PASSWORD', accessAuthMethod: undefined })).toBe('Password Re-Authentication');
+    expect(labels({ actionAuthMethod: 'PASSKEY', accessAuthMethods: ['ACCESS_CODE'] })).toEqual([
+      'Passkey Re-Authentication',
+    ]);
+    expect(labels({ actionAuthMethod: 'ACCOUNT', accessAuthMethods: [] })).toEqual(['Account Re-Authentication']);
+    expect(labels({ actionAuthMethod: 'TWO_FACTOR_AUTH', accessAuthMethods: ['ACCOUNT'] })).toEqual([
+      'Two-Factor Re-Authentication',
+    ]);
+    expect(labels({ actionAuthMethod: 'PASSWORD', accessAuthMethods: [] })).toEqual(['Password Re-Authentication']);
+  });
+});
+
+describe('getSatisfiedAccessAuth', () => {
+  it('counts account and access code only when the open recorded them', () => {
+    expect(
+      getSatisfiedAccessAuth({ openedAccessAuth: ['ACCESS_CODE', 'ACCOUNT'], hasValidatedAccess2FA: false }),
+    ).toEqual(['ACCOUNT', 'ACCESS_CODE']);
   });
 
-  it('shows the access method when no field recorded security', () => {
-    expect(label({ actionAuthMethod: undefined, accessAuthMethod: 'ACCESS_CODE' })).toBe('Access Code');
+  it('does not count a requirement added after the recipient opened the document', () => {
+    expect(getSatisfiedAccessAuth({ openedAccessAuth: [], hasValidatedAccess2FA: false })).toEqual([]);
+    expect(getSatisfiedAccessAuth({ openedAccessAuth: undefined, hasValidatedAccess2FA: false })).toEqual([]);
+  });
+
+  it('counts two-factor access only when it was validated', () => {
+    expect(getSatisfiedAccessAuth({ openedAccessAuth: ['TWO_FACTOR_AUTH'], hasValidatedAccess2FA: false })).toEqual([]);
+    expect(getSatisfiedAccessAuth({ openedAccessAuth: [], hasValidatedAccess2FA: true })).toEqual(['TWO_FACTOR_AUTH']);
   });
 });

@@ -7,10 +7,9 @@ import { getDocumentCertificateAuditLogs } from '@documenso/lib/server-only/docu
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { shouldShowPoweredByBlock } from '@documenso/lib/server-only/pdf/brand-footer';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
-import { getRecipientAuthLevel } from '@documenso/lib/utils/recipient-auth-level';
+import { getRecipientAuthLevel, getSatisfiedAccessAuth } from '@documenso/lib/utils/recipient-auth-level';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@documenso/ui/primitives/table';
 import { msg } from '@lingui/core/macro';
@@ -134,11 +133,6 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
       return 'Unknown';
     }
 
-    const extractedAuthMethods = extractDocumentAuthMethods({
-      documentAuth: document.authOptions,
-      recipientAuth: recipient.authOptions,
-    });
-
     const insertedAuditLogsWithFieldAuth = sortBy(
       auditLogs.DOCUMENT_FIELD_INSERTED.filter(
         (log) => log.data.recipientId === recipient.id && log.data.fieldSecurity,
@@ -148,12 +142,22 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
 
     const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
 
-    const authLevel = _(
-      getRecipientAuthLevel({
-        actionAuthMethod,
-        accessAuthMethod: extractedAuthMethods.derivedRecipientAccessAuth.at(0),
+    const firstOpened = sortBy(
+      auditLogs.DOCUMENT_OPENED.filter((log) => log.data.recipientId === recipient.id),
+      [prop('createdAt'), 'asc'],
+    ).at(0);
+
+    const authLevel = getRecipientAuthLevel({
+      actionAuthMethod,
+      accessAuthMethods: getSatisfiedAccessAuth({
+        openedAccessAuth: firstOpened?.data.accessAuth,
+        hasValidatedAccess2FA: auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED.some(
+          (log) => log.data.recipientId === recipient.id,
+        ),
       }),
-    );
+    })
+      .map((label) => _(label))
+      .join(', ');
 
     return authLevel;
   };
