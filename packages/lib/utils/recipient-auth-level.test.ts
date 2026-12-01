@@ -52,6 +52,15 @@ describe('getSatisfiedAccessAuth', () => {
     expect(getSatisfiedAccessAuth({ openedAccessAuth: undefined, hasValidatedAccess2FA: false })).toEqual([]);
   });
 
+  it('lists each method once, in a fixed order', () => {
+    expect(
+      getSatisfiedAccessAuth({
+        openedAccessAuth: ['ACCESS_CODE', 'TWO_FACTOR_AUTH', 'ACCOUNT', 'ACCESS_CODE'],
+        hasValidatedAccess2FA: true,
+      }),
+    ).toEqual(['ACCOUNT', 'TWO_FACTOR_AUTH', 'ACCESS_CODE']);
+  });
+
   it('counts two-factor access only when it was validated', () => {
     expect(getSatisfiedAccessAuth({ openedAccessAuth: ['TWO_FACTOR_AUTH'], hasValidatedAccess2FA: false })).toEqual([]);
     expect(getSatisfiedAccessAuth({ openedAccessAuth: [], hasValidatedAccess2FA: true })).toEqual(['TWO_FACTOR_AUTH']);

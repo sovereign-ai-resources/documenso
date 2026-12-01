@@ -3,7 +3,12 @@ import { assertEmbedCscServiceSession } from '@documenso/ee/server-only/signing/
 import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { IS_BILLING_ENABLED } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
-import { withoutStoredAccessCode, withoutStoredAccessCodes } from '@documenso/lib/server-only/access-code/access-code';
+import {
+  recipientRequiresAccessCode,
+  withoutAccessCodeMethod,
+  withoutStoredAccessCode,
+  withoutStoredAccessCodes,
+} from '@documenso/lib/server-only/access-code/access-code';
 import { isAccessCodeSatisfied } from '@documenso/lib/server-only/access-code/assert-access-code';
 import { captureServerEvent } from '@documenso/lib/server-only/analytics/capture-server-event';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
@@ -139,10 +144,14 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
     );
   }
 
+  // The recipient-level access code is checked above but is not part of the
+  // document-level methods, so record it explicitly for the certificate.
   await viewedDocument({
     token,
     requestMetadata,
-    recipientAccessAuth: derivedRecipientAccessAuth,
+    recipientAccessAuth: recipientRequiresAccessCode(recipient.authOptions)
+      ? [...withoutAccessCodeMethod(derivedRecipientAccessAuth), 'ACCESS_CODE']
+      : derivedRecipientAccessAuth,
   });
 
   await assertEmbedCscServiceSession({ request, token, envelope: document, isCompleted, isRejected });
