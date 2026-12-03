@@ -7,9 +7,9 @@ import { getDocumentCertificateAuditLogs } from '@documenso/lib/server-only/docu
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { shouldShowPoweredByBlock } from '@documenso/lib/server-only/pdf/brand-footer';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
+import { getRecipientAuthLevel, getSatisfiedAccessAuth } from '@documenso/lib/utils/recipient-auth-level';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@documenso/ui/primitives/table';
 import { msg } from '@lingui/core/macro';
@@ -19,7 +19,6 @@ import { EnvelopeType, FieldType, SigningStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { redirect } from 'react-router';
 import { prop, sortBy } from 'remeda';
-import { match } from 'ts-pattern';
 import { UAParser } from 'ua-parser-js';
 import { renderSVG } from 'uqr';
 
@@ -134,11 +133,6 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
       return 'Unknown';
     }
 
-    const extractedAuthMethods = extractDocumentAuthMethods({
-      documentAuth: document.authOptions,
-      recipientAuth: recipient.authOptions,
-    });
-
     const insertedAuditLogsWithFieldAuth = sortBy(
       auditLogs.DOCUMENT_FIELD_INSERTED.filter(
         (log) => log.data.recipientId === recipient.id && log.data.fieldSecurity,
@@ -148,25 +142,22 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
 
     const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
 
-    let authLevel = match(actionAuthMethod)
-      .with('ACCOUNT', () => _(msg`Account Re-Authentication`))
-      .with('TWO_FACTOR_AUTH', () => _(msg`Two-Factor Re-Authentication`))
-      .with('PASSWORD', () => _(msg`Password Re-Authentication`))
-      .with('PASSKEY', () => _(msg`Passkey Re-Authentication`))
-      .with('EXPLICIT_NONE', () => _(msg`Email`))
-      .with(undefined, () => null)
-      .exhaustive();
+    const firstOpened = sortBy(
+      auditLogs.DOCUMENT_OPENED.filter((log) => log.data.recipientId === recipient.id),
+      [prop('createdAt'), 'asc'],
+    ).at(0);
 
-    if (!authLevel) {
-      const accessAuthMethod = extractedAuthMethods.derivedRecipientAccessAuth.at(0);
-
-      authLevel = match(accessAuthMethod)
-        .with('ACCOUNT', () => _(msg`Account Authentication`))
-        .with('TWO_FACTOR_AUTH', () => _(msg`Two-Factor Authentication`))
-        .with('ACCESS_CODE', () => _(msg`Access Code`))
-        .with(undefined, () => _(msg`Email`))
-        .exhaustive();
-    }
+    const authLevel = getRecipientAuthLevel({
+      actionAuthMethod,
+      accessAuthMethods: getSatisfiedAccessAuth({
+        openedAccessAuth: firstOpened?.data.accessAuth,
+        hasValidatedAccess2FA: auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED.some(
+          (log) => log.data.recipientId === recipient.id,
+        ),
+      }),
+    })
+      .map((label) => _(label))
+      .join(', ');
 
     return authLevel;
   };

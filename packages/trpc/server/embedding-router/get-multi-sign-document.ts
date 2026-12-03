@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { withRecipientAccessCode } from '@documenso/lib/server-only/access-code/access-code';
 import { assertAccessCodeVerifiedForToken } from '@documenso/lib/server-only/access-code/assert-access-code';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
 import { viewedDocument } from '@documenso/lib/server-only/document/viewed-document';
@@ -37,9 +38,12 @@ export const getMultiSignDocumentRoute = procedure
         });
       }
 
+      // Only the access code is checked on this route (account access is not),
+      // so it is the only method recorded for the certificate.
       await viewedDocument({
         token,
         requestMetadata: metadata.requestMetadata,
+        recipientAccessAuth: withRecipientAccessCode([], recipient.authOptions),
       });
 
       // Transform fields to match our schema

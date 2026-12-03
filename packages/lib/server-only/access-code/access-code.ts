@@ -7,7 +7,12 @@ import { z } from 'zod';
 
 import { ACCESS_CODE_MAX_LENGTH, ACCESS_CODE_MIN_LENGTH } from '../../constants/access-code';
 import { formatHostCookieName, shouldUseSecureCookies } from '../../constants/auth';
-import { DocumentAuth, type TRecipientAuthOptions, ZRecipientAuthOptionsSchema } from '../../types/document-auth';
+import {
+  DocumentAuth,
+  type TRecipientAccessAuthTypes,
+  type TRecipientAuthOptions,
+  ZRecipientAuthOptionsSchema,
+} from '../../types/document-auth';
 import { env } from '../../utils/env';
 
 /**
@@ -145,6 +150,20 @@ export const recipientRequiresAccessCode = (authOptions: unknown) =>
 
 export const withoutAccessCodeMethod = <T extends string>(methods: T[]): T[] =>
   methods.filter((method) => method !== DocumentAuth.ACCESS_CODE);
+
+/**
+ * The access methods to record when a recipient opens the document: the
+ * methods the route checked, plus the access code when the recipient requires
+ * one (callers check the code before recording). The certificate reads this
+ * record, so it must list only what was checked.
+ */
+export const withRecipientAccessCode = (
+  checkedMethods: TRecipientAccessAuthTypes[],
+  recipientAuthOptions: unknown,
+): TRecipientAccessAuthTypes[] =>
+  recipientRequiresAccessCode(recipientAuthOptions)
+    ? [...withoutAccessCodeMethod(checkedMethods), DocumentAuth.ACCESS_CODE]
+    : checkedMethods;
 
 export const withAccessCode = (
   next: TRecipientAuthOptions,
